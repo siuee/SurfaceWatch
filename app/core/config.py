@@ -36,8 +36,21 @@ class Settings(BaseSettings):
     max_response_bytes: int = Field(default=65_536, ge=1024, le=1_048_576)
     max_concurrent_collections: int = Field(default=2, ge=1, le=8)
 
-    # Live HTTP remains off until destination security controls are verified.
+    # Live network checks (HTTP, TLS, ports) stay off until explicitly enabled.
+    # All live checks use connection pinning (resolve -> validate -> connect to IP).
     enable_live_http: bool = False
+
+    # Passive subdomain discovery through certificate transparency logs (crt.sh).
+    enable_ct_logs: bool = True
+    max_subdomains: int = Field(default=25, ge=0, le=200)
+
+    # Built-in deliberately vulnerable lab target, reachable as "localhost" only.
+    enable_lab_target: bool = False
+    lab_http_port: int = Field(default=8088, ge=1, le=65535)
+    lab_https_port: int = Field(default=8443, ge=1, le=65535)
+
+    # Opt-in TCP connect scan of common service ports.
+    allow_port_scan: bool = True
 
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
