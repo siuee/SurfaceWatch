@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import datetime as dt
+import functools
+import threading
 from typing import Any, Callable
 
 from sqlalchemy import select
@@ -44,14 +46,29 @@ def _summary(row: ScanRun) -> ScanSummary:
                        counts=row.counts or {}, asset_count=row.asset_count or 0, error=row.error, lab=bool(row.lab))
 
 
+def _locked(method):
+    """Serialise store operations. SQLite allows one writer anyway, and with an
+    in-memory database all threads share a single connection, where interleaved
+    transactions would otherwise see each other's uncommitted work."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
+
+
 class ScanStore:
     def __init__(self, session_factory: SessionFactory) -> None:
         self.session_factory = session_factory
+        self._lock = threading.RLock()
 
     def _session(self) -> Session:
         return self.session_factory()
 
     # -- lifecycle ---------------------------------------------------------------
+    @_locked
     def create(self, scan_id: str, target: str, options: dict[str, Any], lab: bool) -> ScanSummary:
         with self._session() as session:
             row = ScanRun(id=scan_id, target=target, status="queued", options=options, counts={}, asset_count=0,
@@ -60,6 +77,7 @@ class ScanStore:
             session.commit()
             return _summary(row)
 
+    @_locked
     def set_status(self, scan_id: str, status: str, error: str | None = None) -> None:
         with self._session() as session:
             row = session.get(ScanRun, scan_id)
@@ -72,6 +90,7 @@ class ScanStore:
                 row.finished_at = dt.datetime.now(dt.timezone.utc)
             session.commit()
 
+    @_locked
     def complete(self, result: ScanResult, evidence: list[EvidenceRecord]) -> None:
         with self._session() as session:
             row = session.get(ScanRun, result.id)
@@ -140,6 +159,7 @@ class ScanStore:
         session.flush()
 
     # -- queries -----------------------------------------------------------------
+    @_locked
     def list(self, target: str | None = None, limit: int = 50) -> list[ScanSummary]:
         with self._session() as session:
             stmt = select(ScanRun)
@@ -148,6 +168,7 @@ class ScanStore:
             stmt = stmt.order_by(ScanRun.started_at.desc()).limit(max(1, min(limit, 500)))
             return [_summary(r) for r in session.scalars(stmt).all()]
 
+    @_locked
     def get(self, scan_id: str) -> ScanResult | None:
         with self._session() as session:
             row = session.get(ScanRun, scan_id)
@@ -159,6 +180,7 @@ class ScanStore:
                 return result
             return ScanResult(**_summary(row).model_dump(), options=row.options or {})
 
+    @_locked
     def delete(self, scan_id: str) -> bool:
         with self._session() as session:
             row = session.get(ScanRun, scan_id)
@@ -168,6 +190,7 @@ class ScanStore:
             session.commit()
             return True
 
+    @_locked
     def mark_interrupted(self) -> int:
         with self._session() as session:
             rows = session.scalars(select(ScanRun).where(ScanRun.status.in_(["queued", "running"]))).all()
@@ -177,6 +200,7 @@ class ScanStore:
             session.commit()
             return len(rows)
 
+    @_locked
     def lifecycle(self, hostname: str) -> list[dict[str, Any]]:
         with self._session() as session:
             asset = session.scalars(select(Asset).where(Asset.hostname == hostname)).first()
