@@ -136,8 +136,13 @@ async def probe_service(client: httpx.AsyncClient, pin: PinnedHost, scheme: str,
             location = response.headers.get("location")
             if not (response.is_redirect and location):
                 break
-            target = urljoin(current, location)
-            if urlsplit(target).scheme not in {"http", "https"}:
+            try:
+                target = urljoin(current, location)
+                if urlsplit(target).scheme not in {"http", "https"} or not host_of(target):
+                    result["redirect_unfollowed"] = location[:300]
+                    break
+            except ValueError:  # e.g. invalid IPv6 literal in Location
+                result["redirect_unfollowed"] = location[:300]
                 break
             target_host = host_of(target)
             next_pin = current_pin if target_host == current_pin.hostname else await pin_lookup(target_host)
@@ -195,8 +200,24 @@ async def probe_exposures(client: httpx.AsyncClient, base_url: str, pin: PinnedH
     return {"exposed": exposed, "info": info}
 
 
+class ScanClient(httpx.AsyncClient):
+    """AsyncClient that tolerates hostile ``Location`` headers.
+
+    httpx precomputes ``response.next_request`` even when redirects are not
+    followed, and raises ``InvalidURL`` (not an ``HTTPError``) for values such as
+    ``javascript:alert(1)``. SurfaceWatch follows redirects itself, so a malformed
+    Location must simply not be followed instead of aborting the scan (issue #6).
+    """
+
+    def _build_redirect_request(self, request: httpx.Request, response: httpx.Response):  # type: ignore[override]
+        try:
+            return super()._build_redirect_request(request, response)
+        except (httpx.InvalidURL, httpx.RemoteProtocolError, ValueError):
+            return None
+
+
 def make_client(timeout: float, transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    return ScanClient(
         timeout=httpx.Timeout(timeout),
         verify=False,  # certificate trust is assessed by the TLS collector, not here
         headers={"User-Agent": USER_AGENT},
