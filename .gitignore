@@ -52,3 +52,11 @@ tmp/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Web dashboard (source in web/, build output committed in app/static)
+web/node_modules/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+web/*.tsbuildinfo
+web/node_modules/.vite/
