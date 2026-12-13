@@ -1,5 +1,14 @@
 # SurfaceWatch
 
+<p align="center">
+  <a href="https://github.com/siuee/SurfaceWatch/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/siuee/SurfaceWatch/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Python" src="https://img.shields.io/badge/python-3.11%20%7C%203.13-3776AB?logo=python&logoColor=white">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React%2019-20232A?logo=react&logoColor=61DAFB">
+  <img alt="Tailwind" src="https://img.shields.io/badge/Tailwind%20v4-0F172A?logo=tailwindcss&logoColor=38BDF8">
+  <img alt="Authorized use only" src="https://img.shields.io/badge/scanning-authorized%20targets%20only-d946ef">
+</p>
+
 **Attack surface intelligence for domains you own.** SurfaceWatch maps the public footprint of an authorized domain (DNS, subdomains from certificate transparency, web services, TLS, exposed files and optional ports) and turns what it observes into prioritized, explainable findings with a 0–100 risk score, an A–F grade, history and diffs. Use it from an animated web dashboard or from the command line.
 
 ![Dashboard home](docs/screenshots/home.png)
@@ -126,7 +135,7 @@ Errors use stable codes: `authorization_required` (400), `out_of_scope` (403), `
 - **Non-intrusive.** Only GET/HEAD requests and TCP connects; no exploitation, brute force or credential testing.
 - **Local by default.** The API binds to 127.0.0.1 and sends strict security headers including a CSP.
 
-See [docs/threat-model.md](docs/threat-model.md) for the full model.
+See [docs/threat-model.md](docs/threat-model.md) for the full model and [SECURITY.md](SECURITY.md) for responsible use and reporting vulnerabilities in SurfaceWatch itself.
 
 ## Architecture
 
