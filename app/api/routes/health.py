@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from app.core.config import Settings, get_settings
-from app.schemas.assessment import HealthResponse, RootResponse
+from app.schemas.health import HealthResponse, RootResponse
 
 router = APIRouter(tags=["system"])
 

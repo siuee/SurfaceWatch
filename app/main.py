@@ -12,12 +12,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import assessments, assets, health, scans
+from app.api.routes import health, scans
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.database.base import Base
 from app.database.session import get_engine, get_session_factory
-from app.intelligence.interfaces import INTELLIGENCE_STATUS
 from app.services.scan_engine import ScanEngine
 from app.services.scan_manager import ScanManager
 from app.services.scan_store import ScanStore
@@ -53,9 +52,9 @@ def create_app(manager_factory: ManagerFactory | None = None) -> FastAPI:
             logger.warning("Marked %d interrupted scan(s) as failed", interrupted)
         app.state.scan_manager = manager
         logger.info(
-            "Starting %s v%s (env=%s, live_checks=%s, lab=%s, intelligence=%s)",
+            "Starting %s v%s (env=%s, live_checks=%s, lab=%s)",
             settings.app_name, settings.app_version, settings.environment,
-            settings.enable_live_http, settings.enable_lab_target, INTELLIGENCE_STATUS["note"],
+            settings.enable_live_http, settings.enable_lab_target,
         )
         yield
         await manager.shutdown()
@@ -116,8 +115,6 @@ def create_app(manager_factory: ManagerFactory | None = None) -> FastAPI:
         return await call_next(request)
 
     application.include_router(health.router)
-    application.include_router(assessments.router)
-    application.include_router(assets.router)
     application.include_router(scans.router)
 
     if dashboard_built:

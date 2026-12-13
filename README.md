@@ -113,7 +113,7 @@ Interactive docs at `http://127.0.0.1:8000/docs`.
 | `GET` | `/api/v2/diff?base=..&compare=..` | New / resolved / unchanged findings between two scans |
 | `GET` | `/api/v2/assets/{host}/findings` | Finding lifecycle for one host |
 
-Errors use stable codes: `authorization_required` (400), `out_of_scope` (403), `invalid_target` (422), `already_running` (409), `busy` (429). The original Day 1 `/api/v1/assessments` and `/api/v1/assets` endpoints are unchanged.
+Errors use stable codes: `authorization_required` (400), `out_of_scope` (403), `invalid_target` (422), `already_running` (409), `busy` (429).
 
 ## How it stays safe
 
@@ -149,7 +149,7 @@ See [docs/threat-model.md](docs/threat-model.md) for the full model.
 
 ```text
 app/
-  api/routes/     health, v1 assessments/assets, v2 scans
+  api/routes/     health, v2 scans
   collectors/     dns, dns_intel, subdomains, web, fingerprint, tls, ports, http_security
   core/           config, authorization, domain, destination_safety, pinning
   services/       scope, scan_engine, scan_manager, scan_store, risk, reports

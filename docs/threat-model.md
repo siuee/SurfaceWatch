@@ -1,10 +1,9 @@
 # SurfaceWatch Threat Model
 
-_Originally written for Day 1; v1.0 status notes are inline._
 
 ## Scope
 
-This threat model covers the local FastAPI assessment service running on localhost with SQLite. It assumes an operator with shell access to the host and potential malicious assessment *targets* (DNS/HTTP responses), not a multi-tenant SaaS boundary.
+This threat model covers the local FastAPI scan service, dashboard and CLI running on localhost with SQLite. It assumes an operator with shell access to the host and potential malicious assessment *targets* (DNS/HTTP responses), not a multi-tenant SaaS boundary.
 
 ## Assets to protect
 
@@ -20,7 +19,7 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** Operator (or compromised client) assesses domains without permission, creating legal/ethics risk.
 
-**Mitigations (Day 1):**
+**Mitigations:**
 - Deny-by-default `AUTHORIZED_DOMAINS`
 - Exact-match authorization; subdomains only when `ALLOW_SUBDOMAINS=true`
 - Lookalike / suffix confusion rejection messaging
@@ -32,7 +31,7 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** Target hostname resolves to loopback, RFC1918, link-local (e.g. `169.254.169.254`), or other reserved addresses; application becomes a proxy into internal systems.
 
-**Mitigations (Day 1):**
+**Mitigations:**
 - Reject IP literals as assessment targets
 - Live HTTP disabled by default
 - Preflight resolution + IP classification when live HTTP is enabled
@@ -47,7 +46,7 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** First resolution returns a public IP (passes check); subsequent resolution during TCP connect returns a private IP.
 
-**Mitigations (Day 1):**
+**Mitigations:**
 - Document incomplete connection pinning
 - Default-disable live HTTP
 - Fixture mode for HTTP evidence demos
@@ -58,7 +57,7 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** Oversized bodies, hostile header values, unexpected redirects, slowloris-style delays.
 
-**Mitigations (Day 1):**
+**Mitigations:**
 - Bounded timeouts
 - Bounded response bytes read
 - Header values truncated in evidence
@@ -72,7 +71,7 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** Many concurrent assessments exhaust CPU/FD/DNS/HTTP capacity.
 
-**Mitigations (Day 1):**
+**Mitigations:**
 - Conservative timeout defaults
 - `MAX_CONCURRENT_COLLECTIONS` setting (bound reserved for future worker pool)
 - Localhost binding default
@@ -85,7 +84,7 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** `.env`, SQLite DB, logs, or evidence containing secrets leak via git or world-readable files.
 
-**Mitigations (Day 1):**
+**Mitigations:**
 - `.gitignore` excludes `.env`, DBs, caches, venv
 - `.env.example` has safe defaults only
 - No hardcoded secrets
@@ -97,14 +96,14 @@ This threat model covers the local FastAPI assessment service running on localho
 
 **Threat:** Malicious DNS TXT / HTTP header / page content is later retrieved into an LLM prompt, causing the copilot to invent findings or exfiltrate context.
 
-**Mitigations (Day 1 — design only):**
+**Mitigations (design only):**
 - Intelligence package reserved with explicit `ai_enabled=False`
 - Evidence kinds distinguish observed vs hypothesis
 - Interface docs require citation of evidence IDs and untrusted-content handling
 
 **Residual risk:** Must be engineered before any copilot ships (sandboxing, allowlisted tools, output validation).
 
-## Out of scope for Day 1
+## Out of scope
 
 - Intrusive exploitation / credential attacks / brute force
 - Authenticated multi-user tenancy
