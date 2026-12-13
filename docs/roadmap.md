@@ -1,5 +1,14 @@
 # SurfaceWatch 30-Day Roadmap
 
+## v1.0 status
+
+Delivered ahead of plan: pinned transport and manual re-validated redirects, inventory
+enrichment without scope expansion, scan history with finding lifecycle and diffs,
+JSON/Markdown/HTML reports, risk score and grade with confidence labels, TLS and
+opt-in port checks, CT-log subdomain discovery, a CLI, an animated dashboard, a local
+practice lab and CI. Still open: CVE/EPSS/KEV enrichment, scheduled rescans, PDF
+export, analyst feedback, copilot.
+
 ## Days 1–3 — Secure foundation (current)
 
 - [x] Modular FastAPI architecture
@@ -8,8 +17,8 @@
 - [x] HTTP collector (fixture + gated live)
 - [x] SQLite schema + Alembic
 - [x] REST API + Pytest coverage baseline
-- [ ] Operator UX polish for authorization errors
-- [ ] Connection-pinned HTTP transport prototype
+- [x] Operator UX polish for authorization errors
+- [x] Connection-pinned HTTP transport prototype
 
 ## Days 4–7 — Safer live HTTP and inventory
 
