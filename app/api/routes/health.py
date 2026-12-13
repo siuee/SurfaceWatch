@@ -17,7 +17,7 @@ def root(settings: Settings = Depends(get_settings)) -> RootResponse:
         version=settings.app_version,
         docs="/docs",
         health="/health",
-        message="SurfaceWatch Day 1 API - authorize targets before assessment.",
+        message="SurfaceWatch API - authorize targets before assessment. Dashboard at /, docs at /docs.",
     )
 
 

@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "SurfaceWatch"
-    app_version: str = "0.1.0"
+    app_version: str = "1.0.0"
     environment: str = "development"
 
     database_url: str = "sqlite:///./data/surfacewatch.db"
