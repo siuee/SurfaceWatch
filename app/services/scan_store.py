@@ -22,6 +22,34 @@ from app.schemas.evidence import EvidenceRecord
 from app.schemas.scan import ScanResult, ScanSummary
 from app.services.evidence import persist_evidence
 
+# Which finding categories each check produces. A previously open finding is only
+# marked resolved when the check that produces it actually ran and reached the host,
+# so a DNS failure, a blocked host or a disabled check never records a fake fix.
+WEB_CATEGORIES = frozenset({"CORS", "Cookies", "Disclosure policy", "Information disclosure", "Outdated software",
+                            "Scope", "Security headers", "Transport security"})
+EXPOSURE_CATEGORIES = frozenset({"Sensitive file exposure"})
+DNS_CATEGORIES = frozenset({"DNS", "Email security"})
+
+
+def verified_categories(result: ScanResult, host: str) -> frozenset[str]:
+    """Finding categories whose absence on ``host`` in this scan is real evidence of a fix."""
+    options = result.options or {}
+    verified: set[str] = set()
+    if host == result.target and result.dns and not result.dns.get("error") and not result.dns.get("lab"):
+        verified |= DNS_CATEGORIES
+    asset = next((a for a in result.assets if a.get("host") == host), None)
+    if asset is None or asset.get("status") != "live":
+        return frozenset(verified)  # blocked, unreachable or not assessed: keep findings open
+    if options.get("http", True) and asset.get("services"):
+        verified |= WEB_CATEGORIES
+        if options.get("exposures", True):
+            verified |= EXPOSURE_CATEGORIES
+    if options.get("tls", True) and asset.get("tls"):
+        verified.add("TLS")
+    if options.get("ports") and asset.get("ports") is not None:
+        verified.add("Exposed services")
+    return frozenset(verified)
+
 SessionFactory = Callable[[], Session]
 
 
@@ -150,11 +178,13 @@ class ScanStore:
                                         remediation_guidance=f.remediation, first_observed_at=now, last_observed_at=now))
                 else:
                     row.status, row.last_observed_at, row.severity = "open", now, f.severity.value
-            # Anything previously open for this asset (from full scans) that we did not see is resolved.
+            # Previously open findings (from full scans) that we did not see are resolved, but only
+            # for checks that actually completed against this host in this scan.
+            verified = verified_categories(result, host)
             open_rows = session.scalars(select(Finding).where(Finding.asset_id == asset.id, Finding.status == "open",
                                                               Finding.title.like("% [%]"))).all()
             for row in open_rows:
-                if (row.category, row.title) not in seen:
+                if (row.category, row.title) not in seen and row.category in verified:
                     row.status = "resolved"
         session.flush()
 

@@ -147,10 +147,8 @@ def test_diff_between_scans(api: TestClient) -> None:
     diff = api.get("/api/v2/diff", params={"base": first["id"], "compare": second["id"]}).json()
     assert any(f["title"] == "REDIS port 6379 exposed" for f in diff["resolved_findings"])
     assert diff["score_change"] <= 0
-    lifecycle = {r["title"].split(" [")[0]: r["status"] for r in api.get("/api/v2/assets/example.com/findings").json()}
-    assert lifecycle["REDIS port 6379 exposed"] == "resolved"
-    # regression: the port reappears
-    wait_done(api, start(api).json()["id"])
+    # The second scan skipped the port scan, so the finding was not re-checked and stays open
+    # (only completed checks resolve findings; see test_review_regressions.py).
     lifecycle = {r["title"].split(" [")[0]: r["status"] for r in api.get("/api/v2/assets/example.com/findings").json()}
     assert lifecycle["REDIS port 6379 exposed"] == "open"
 
