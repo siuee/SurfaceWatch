@@ -1,170 +1,199 @@
 # SurfaceWatch
 
-**Intelligent Cyber Exposure and Threat Intelligence Platform — Day 1**
+**Attack surface intelligence for domains you own.** SurfaceWatch maps the public footprint of an authorized domain (DNS, subdomains from certificate transparency, web services, TLS, exposed files and optional ports) and turns what it observes into prioritized, explainable findings with a 0–100 risk score, an A–F grade, history and diffs. Use it from an animated web dashboard or from the command line.
 
-SurfaceWatch is an open-source portfolio platform for **authorized** external attack-surface evidence collection, durable storage, and explainable security observations. Day 1 prioritizes security engineering boundaries over feature breadth: deny-by-default authorization, SSRF-aware networking, normalized evidence, and honest uncertainty labeling.
+![Dashboard home](docs/screenshots/home.png)
 
-> Live HTTP assessment is **disabled by default**. Do not enable it until you understand destination controls and have explicit authorization for every target.
+> **Authorized use only.** Only scan systems you own or have explicit written permission to assess. SurfaceWatch is deny-by-default: nothing can be scanned until it is listed in `AUTHORIZED_DOMAINS`, every scan needs an explicit "I am authorized" confirmation, and all live connections are pinned to validated public IP addresses. A built-in, deliberately vulnerable **practice lab** lets you try everything safely on your own machine.
 
-## Problem statement
+## Highlights
 
-Security teams drown in disconnected scanner output. Missing headers are often treated as critical vulnerabilities; DNS discoveries silently expand scan scope; and automation can become an SSRF gadget against internal networks. SurfaceWatch starts from the opposite posture: **collect less, authorize first, persist evidence, and label confidence**.
+| Area | What it does |
+|---|---|
+| DNS intelligence | A, AAAA, MX, NS, TXT, CNAME, CAA, SOA, DMARC; SPF and DMARC posture findings |
+| Subdomain discovery | Certificate transparency (crt.sh) + common names; out-of-scope names are inventoried, never scanned |
+| Web checks | Security headers, cookies (Secure/HttpOnly/SameSite), CORS reflection, HTTP→HTTPS redirect, `.git/`, `.env`, `server-status`, `.DS_Store`, `security.txt` |
+| Tech fingerprinting | Server, frameworks, CMS and JS libraries with versions; outdated versions flagged as *hypothesis* |
+| TLS analysis | Expiry, trust chain, hostname match, self-signed, legacy protocol versions, key type/size |
+| Port scan (opt-in) | TCP connect scan of ~28 risky service ports (databases, RDP, SMB, Redis...) |
+| Risk scoring | 0–100 score and A–F grade; each finding has evidence, impact, remediation, references and a confidence label (*observed*, *contextual*, *hypothesis*) |
+| History | Every scan stored in SQLite; finding lifecycle (open → resolved → reopened) and scan-to-scan diffs |
+| Reports | JSON, Markdown and self-contained HTML |
+| Interfaces | Animated React dashboard with live progress (SSE), rich CLI, REST API with Swagger docs |
 
-## Product vision
+## Screenshots
 
-Long-term, SurfaceWatch aims to provide:
+| Live scan (radar + streaming events) | Results (risk gauge + severity) |
+|---|---|
+| ![Scanning](docs/screenshots/scanning.png) | ![Results](docs/screenshots/results.png) |
 
-- Authorized external attack surface assessment
-- Digital asset inventory and infrastructure knowledge graphs
-- Evidence correlation and historical change detection
-- CVE / CVSS / EPSS / CISA KEV enrichment
-- Intelligent prioritization and remediation verification
-- What-if remediation simulation
-- Evidence-grounded AI cybersecurity copilot
-- Professional reporting and analyst feedback loops
+| Attack surface map | Finding detail |
+|---|---|
+| ![Map](docs/screenshots/map.png) | ![Finding](docs/screenshots/finding-detail.png) |
 
-Day 1 implements only the secure foundation required to collect and store trustworthy evidence.
+![History](docs/screenshots/history.png)
 
-## Intended users
+## Quick start
 
-- Security engineers building portfolio-quality tooling
-- Students learning defensive assessment architecture
-- Analysts who need explainable, authorization-scoped inventory
+Requires Python 3.11+. Node.js is **not** needed to run the dashboard; the built files ship in `app/static`.
 
-## Implemented features (Day 1)
+```bash
+git clone https://github.com/siuee/surfacewatch.git
+cd surfacewatch
+python -m venv .venv
+source .venv/bin/activate          # Windows: .\.venv\Scripts\Activate.ps1
+pip install -e .                   # installs the `surfacewatch` command
+cp .env.example .env               # Windows: Copy-Item .env.example .env
+```
 
-- FastAPI service bound to localhost by default
-- Validated configuration via environment / `.env`
-- Strict hostname normalization and authorization
-- DNS collector (A, AAAA, MX, NS, TXT, CNAME)
-- HTTP security header collector (fixture mode + gated live)
-- SQLite persistence (assets, assessments, evidence, findings)
-- Alembic initial migration
-- REST API with Swagger UI at `/docs`
-- Pytest suite with temp DB and mocked network I/O
-- Architecture, threat model, and 30-day roadmap docs
-- Reserved `app/intelligence` interfaces (AI **not** implemented)
+### Try it safely in 30 seconds
 
-## Project layout
+```bash
+surfacewatch demo                  # starts the vulnerable lab and scans it in the terminal
+surfacewatch serve --lab           # dashboard at http://127.0.0.1:8000, scan "localhost"
+```
+
+`--lab` starts a deliberately vulnerable server on your own machine (HTTP 8088 / HTTPS 8443) with an outdated stack banner, insecure cookies, reflected CORS, a fake exposed `.git` and `.env`, and a short-lived self-signed certificate. Scanning `localhost` in the dashboard targets this lab only.
+
+### Scan a domain you own
+
+1. Edit `.env`:
+
+   ```env
+   AUTHORIZED_DOMAINS=example.com
+   ALLOW_SUBDOMAINS=true        # also allow *.example.com
+   ENABLE_LIVE_HTTP=true        # web, TLS and port checks (otherwise DNS-only)
+   ```
+
+2. Run the dashboard (`surfacewatch serve`) or the CLI:
+
+   ```bash
+   surfacewatch scan example.com --yes                 # --yes confirms you are authorized
+   surfacewatch scan example.com --yes --ports         # include the TCP port scan
+   surfacewatch scan example.com --yes --format html -o report.html
+   surfacewatch scan example.com --yes --fail-on high  # exit code 2 for CI gates
+   surfacewatch history
+   surfacewatch show <scan-id> --format md
+   ```
+
+For a public practice target, [scanme.nmap.org](http://scanme.nmap.org) is explicitly provided by the Nmap project for light testing.
+
+## Configuration
+
+All settings are environment variables (or `.env`). Defaults are safe.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `AUTHORIZED_DOMAINS` | *(empty = nothing)* | Comma-separated hostnames you may scan (exact match) |
+| `ALLOW_SUBDOMAINS` | `false` | Listed apex also authorizes its subdomains |
+| `ENABLE_LIVE_HTTP` | `false` | Allow live web, TLS and port checks; otherwise DNS-only |
+| `ENABLE_CT_LOGS` | `true` | Passive subdomain discovery via crt.sh |
+| `MAX_SUBDOMAINS` | `25` | Cap on discovered subdomains |
+| `ALLOW_PORT_SCAN` | `true` | Allow the opt-in port scan (each scan must still request it) |
+| `ENABLE_LAB_TARGET` | `false` | Allow scanning `localhost` (set by `serve --lab` / `demo`) |
+| `LAB_HTTP_PORT` / `LAB_HTTPS_PORT` | `8088` / `8443` | Lab ports |
+| `SCAN_TIMEOUT_SECONDS` | `5.0` | Per-connection timeout |
+| `MAX_RESPONSE_BYTES` | `65536` | Max bytes read from any response |
+| `DATABASE_URL` | `sqlite:///./data/surfacewatch.db` | Storage |
+| `HOST` / `PORT` | `127.0.0.1` / `8000` | API bind address |
+
+## REST API
+
+Interactive docs at `http://127.0.0.1:8000/docs`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/v2/scope` | Authorized domains and enabled capabilities |
+| `POST` | `/api/v2/scans` | Start a scan: `{"domain": "example.com", "authorized": true, "options": {...}}` |
+| `GET` | `/api/v2/scans` | List scans |
+| `GET` | `/api/v2/scans/{id}` | Full result (findings, inventory, notes) |
+| `GET` | `/api/v2/scans/{id}/events` | Live progress as Server-Sent Events |
+| `GET` | `/api/v2/scans/{id}/report.{json,md,html}` | Report (`?download=true` to save) |
+| `DELETE` | `/api/v2/scans/{id}` | Delete a scan |
+| `GET` | `/api/v2/diff?base=..&compare=..` | New / resolved / unchanged findings between two scans |
+| `GET` | `/api/v2/assets/{host}/findings` | Finding lifecycle for one host |
+
+Errors use stable codes: `authorization_required` (400), `out_of_scope` (403), `invalid_target` (422), `already_running` (409), `busy` (429). The original Day 1 `/api/v1/assessments` and `/api/v1/assets` endpoints are unchanged.
+
+## How it stays safe
+
+- **Deny by default.** Empty `AUTHORIZED_DOMAINS` authorizes nothing; IP literals, URLs and lookalike domains are rejected.
+- **Explicit consent.** Each scan requires `authorized: true` (dashboard checkbox, CLI `--yes`).
+- **Connection pinning.** Every hostname is resolved once, every address is checked against private, loopback, link-local, metadata and reserved ranges, and the connection goes to that exact IP with the original Host/SNI. DNS rebinding cannot redirect a scan into your network.
+- **Redirects** are followed manually (max 5), each hop re-authorized and re-pinned; out-of-scope hops are recorded, not followed.
+- **Bounded I/O.** Response bodies are streamed and capped; timeouts on every socket.
+- **Discovery never expands scope.** Subdomains outside the authorization list are inventoried only.
+- **Non-intrusive.** Only GET/HEAD requests and TCP connects; no exploitation, brute force or credential testing.
+- **Local by default.** The API binds to 127.0.0.1 and sends strict security headers including a CSP.
+
+See [docs/threat-model.md](docs/threat-model.md) for the full model.
+
+## Architecture
+
+```text
+             Dashboard (React, motion)        CLI (rich)
+                        \                       /
+                    FastAPI /api/v2  ──  ScanManager (threads, SSE events)
+                                    │
+                               ScanEngine
+      ┌────────────┬────────────┬───────────┬──────────┬─────────┐
+   scope.py     dns_intel   subdomains     web.py     tls.py   ports.py
+ (authorize)   (dnspython)  (crt.sh+wl)  (httpx, pinned)        (TCP)
+                                    │
+                         risk.py (score, grade, confidence)
+                                    │
+                 ScanStore (SQLite: scan_runs + assets/findings lifecycle)
+                                    │
+                       reports.py (JSON / Markdown / HTML)
+```
 
 ```text
 app/
-  api/           # HTTP routes
-  core/          # config, authz, domain, destination safety
-  collectors/    # DNS + HTTP collectors
-  database/      # SQLAlchemy models + session
-  schemas/       # Pydantic schemas
-  services/      # assessment + evidence + findings
-  intelligence/  # future interfaces only
-  main.py        # ASGI entrypoint
-alembic/         # migrations
-tests/           # automated tests
-docs/            # architecture, threat model, roadmap
-data/            # local SQLite files (gitignored)
+  api/routes/     health, v1 assessments/assets, v2 scans
+  collectors/     dns, dns_intel, subdomains, web, fingerprint, tls, ports, http_security
+  core/           config, authorization, domain, destination_safety, pinning
+  services/       scope, scan_engine, scan_manager, scan_store, risk, reports
+  lab.py          deliberately vulnerable local lab
+  cli.py          `surfacewatch` command
+  static/         built dashboard
+web/              dashboard source (Vite + React 19 + Tailwind v4 + motion)
+alembic/          migrations (0001 initial, 0002 scan_runs)
+tests/            pytest suite (network fully mocked, plus real local-lab integration)
 ```
 
-## Installation (Windows PowerShell)
+More detail in [docs/architecture.md](docs/architecture.md).
 
-```powershell
-cd C:\Users\sudip\projects\SurfaceWatch
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+pytest                                   # ~200 backend tests
+
+cd web
+npm ci
+npm run dev                              # dashboard on :5173, proxies /api to :8000
+npm test                                 # vitest unit/component tests
+npm run build                            # type-check and build into ../app/static
+npx playwright install chromium && npm run e2e   # end-to-end against the local lab
 ```
 
-Edit `.env` and set explicit authorizations, for example:
+Database migrations: `alembic upgrade head` (the app also creates missing tables on start).
 
-```env
-AUTHORIZED_DOMAINS=example.com,www.example.com
-ALLOW_SUBDOMAINS=false
-ENABLE_LIVE_HTTP=false
-```
+## Testing approach
 
-## Database setup
+- Unit tests for every collector with mocked DNS, HTTP and sockets, including hostile inputs: malformed `Location` headers, oversized bodies, DNS rebinding resolvers, private/metadata IPs, redirect loops and out-of-scope redirects.
+- Regression tests for each bug found during development (GitHub issues #1–#6).
+- Integration tests that scan the real local lab over HTTP and HTTPS.
+- API tests for authorization, validation, concurrency limits, SSE replay, reports and diffs.
+- Frontend unit/component tests (vitest + Testing Library) and Playwright end-to-end tests covering a full scan, filters and history.
+- CI runs all of the above on every push and pull request.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-alembic upgrade head
-```
+## Limitations
 
-This creates `data/surfacewatch.db` (path from `DATABASE_URL`).
-
-## Run the API
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-- API root: http://127.0.0.1:8000/
-- Health: http://127.0.0.1:8000/health
-- Swagger UI: http://127.0.0.1:8000/docs
-
-## API usage
-
-Create a DNS-only assessment (requires authorized domain):
-
-```powershell
-Invoke-RestMethod -Method POST -Uri http://127.0.0.1:8000/api/v1/assessments `
-  -ContentType "application/json" `
-  -Body '{"domain":"example.com","mode":"dns_only"}'
-```
-
-Modes:
-
-| Mode | Behavior |
-|---|---|
-| `dns_only` | DNS collector only |
-| `dns_and_http_fixture` | DNS + controlled HTTP fixture (no network HTTP) |
-| `dns_and_live_http` | DNS + live HTTP **only if** `ENABLE_LIVE_HTTP=true` |
-
-Other endpoints:
-
-- `GET /api/v1/assessments`
-- `GET /api/v1/assessments/{id}`
-- `GET /api/v1/assessments/{id}/evidence`
-- `GET /api/v1/assets`
-- `GET /api/v1/assets/{id}`
-
-## Security and authorization requirements
-
-1. Set `AUTHORIZED_DOMAINS` explicitly — empty means **nothing** is allowed.
-2. Subdomains are denied unless `ALLOW_SUBDOMAINS=true` and an apex is listed.
-3. Hostnames only — no URLs, paths, credentials, or IP literals.
-4. Keep `ENABLE_LIVE_HTTP=false` until connection-level destination pinning is complete.
-5. Assess only systems you are authorized to test.
-6. Certificate verification stays enabled; redirects are not followed automatically.
-
-## Testing
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-pytest --cov=app --cov-report=term-missing
-```
-
-Tests use isolated in-memory SQLite and mocked DNS/HTTP. They must never send traffic to external infrastructure.
-
-## Known limitations
-
-- Live HTTP connection pinning is **incomplete** (DNS rebinding residual risk)
-- No advanced risk scoring / CVE enrichment yet
-- No frontend, no cloud deploy, no AI copilot
-- No multi-user authentication
-- DNS discoveries do not expand authorization scope (by design)
-- Concurrent assessment worker pool not fully enforced yet
-
-## Unresolved security issues (explicit)
-
-1. **DNS rebinding TOCTOU** for live HTTP without pinned sockets
-2. **No operator authentication** on the local API
-3. **SQLite at-rest encryption** not implemented
-4. **Global API rate limiting** not implemented
-5. **Proxy bypass completeness** depends on keeping `trust_env=False` and never enabling system proxy helpers carelessly
-
-## Future roadmap
-
-See [docs/roadmap.md](docs/roadmap.md). Architecture diagrams: [docs/architecture.md](docs/architecture.md). Threat model: [docs/threat-model.md](docs/threat-model.md).
+- Passive subdomain discovery depends on crt.sh availability.
+- Outdated-version findings are hypotheses based on banners; confirm before acting.
+- No multi-user authentication; keep the API on localhost.
+- No CVE/EPSS enrichment yet; see [docs/roadmap.md](docs/roadmap.md).
 
 ## License
 
