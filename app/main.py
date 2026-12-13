@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable
@@ -22,6 +23,11 @@ from app.services.scan_manager import ScanManager
 from app.services.scan_store import ScanStore
 
 logger = get_logger(__name__)
+
+# Windows can map .js/.css to text/plain via the registry, which makes browsers
+# reject the module scripts of the dashboard. Pin the types explicitly.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 
 STATIC_DIR = Path(__file__).parent / "static"
 DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
