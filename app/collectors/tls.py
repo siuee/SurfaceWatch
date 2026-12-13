@@ -35,6 +35,17 @@ def hostname_matches(hostname: str, patterns: list[str]) -> bool:
     return False
 
 
+def key_type(key) -> str:
+    """Stable key type name (class names differ between cryptography backends)."""
+    from cryptography.hazmat.primitives.asymmetric import dsa, ec, ed448, ed25519, rsa
+
+    for cls, name in ((rsa.RSAPublicKey, "RSA"), (ec.EllipticCurvePublicKey, "EC"), (dsa.DSAPublicKey, "DSA"),
+                      (ed25519.Ed25519PublicKey, "Ed25519"), (ed448.Ed448PublicKey, "Ed448")):
+        if isinstance(key, cls):
+            return name
+    return type(key).__name__
+
+
 def parse_certificate(der: bytes, hostname: str, now: dt.datetime | None = None) -> dict[str, Any]:
     cert = x509.load_der_x509_certificate(der)
     now = now or dt.datetime.now(dt.timezone.utc)
@@ -64,7 +75,7 @@ def parse_certificate(der: bytes, hostname: str, now: dt.datetime | None = None)
         "expired": now > not_after,
         "not_yet_valid": now < not_before,
         "hostname_match": hostname_matches(hostname, names_for_match),
-        "key_type": type(key).__name__.replace("_", "").replace("PublicKey", ""),
+        "key_type": key_type(key),
         "key_size": key_size,
         "signature_hash": sig_hash,
         "sha256": cert.fingerprint(hashes.SHA256()).hex(),
