@@ -79,6 +79,8 @@ class ScanEngine:
                 await send({"type": "finding", "severity": f.severity.value, "title": f.title, "asset": f.asset})
 
         live = self.settings.enable_live_http or target.lab
+        if target.lab and not options.http_ports:
+            options = options.model_copy(update={"http_ports": [self.settings.lab_http_port, self.settings.lab_https_port]})
         await send({"type": "phase", "phase": "scope", "status": "done",
                     "message": f"{domain} authorized (scope: {target.matched_scope})" + (" [local lab]" if target.lab else "")})
 
