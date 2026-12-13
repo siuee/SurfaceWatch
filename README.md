@@ -1,5 +1,7 @@
 # SurfaceWatch
 
+> **Status: in progress.** SurfaceWatch is under active development. Features may change, and it should only be pointed at domains you own or are explicitly authorized to assess.
+
 <p align="center">
   <a href="https://github.com/siuee/SurfaceWatch/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/siuee/SurfaceWatch/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%20%7C%203.13-3776AB?logo=python&logoColor=white">
