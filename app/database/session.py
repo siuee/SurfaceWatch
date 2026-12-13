@@ -8,6 +8,7 @@ from functools import lru_cache
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
 
@@ -25,7 +26,12 @@ def get_engine(database_url: str | None = None) -> Engine:
         if sqlite_path is not None:
             sqlite_path.parent.mkdir(parents=True, exist_ok=True)
 
-    engine = create_engine(url, connect_args=connect_args, future=True)
+    engine_kwargs: dict = {}
+    if url in {"sqlite://", "sqlite:///:memory:"}:
+        # One shared connection, otherwise every pooled connection (and every worker
+        # thread) would see its own empty in-memory database.
+        engine_kwargs["poolclass"] = StaticPool
+    engine = create_engine(url, connect_args=connect_args, future=True, **engine_kwargs)
 
     if url.startswith("sqlite"):
 
@@ -42,7 +48,9 @@ def get_engine(database_url: str | None = None) -> Engine:
 def get_session_factory(database_url: str | None = None) -> sessionmaker[Session]:
     """Return a sessionmaker bound to the engine."""
     return sessionmaker(
-        bind=get_engine(database_url),
+        # Call without an argument when using the default URL: lru_cache treats
+        # get_engine() and get_engine(None) as different keys (two engines).
+        bind=get_engine(database_url) if database_url else get_engine(),
         autoflush=False,
         autocommit=False,
         expire_on_commit=False,
