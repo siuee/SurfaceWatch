@@ -225,8 +225,9 @@ class ScanEngine:
             asset["http_errors"] = result.get("errors", [])
         if options.tls:
             tls_ports = sorted({s["port"] for s in asset["services"] if s["scheme"] == "https"})
-            if not tls_ports and not options.http_ports and not options.http:
-                tls_ports = [443]
+            if not options.http:
+                # Without HTTP discovery, probe the configured web ports (or 443) for TLS directly.
+                tls_ports = sorted(set(options.http_ports or [443]))
             for port in tls_ports:
                 info = await self.tls_fn(name, port, timeout, connect_host=pin.primary)
                 if info.get("reachable"):
