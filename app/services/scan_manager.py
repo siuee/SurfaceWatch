@@ -32,10 +32,13 @@ class ScanManager:
         self.targets: dict[str, str] = {}
         self.events: dict[str, list[dict[str, Any]]] = {}
         self.listeners: dict[str, list[asyncio.Queue]] = {}
+        # Admitted scans whose database row is still being written (no task yet).
+        self.reserved: dict[str, str] = {}
         self.semaphore = asyncio.Semaphore(settings.max_concurrent_collections)
 
     def running(self) -> list[str]:
-        return [sid for sid, task in self.tasks.items() if not task.done()]
+        active = [sid for sid, task in self.tasks.items() if not task.done()]
+        return active + [sid for sid in self.reserved if sid not in self.tasks]
 
     async def start(self, request: ScanRequest) -> ScanSummary:
         target = authorize_scan_target(request.domain, self.settings)  # raises on invalid / unauthorized
@@ -45,12 +48,21 @@ class ScanManager:
         if len(self.running()) >= self.settings.max_concurrent_collections * 4:
             raise ScanBusyError("Too many scans queued; try again shortly", "busy")
         scan_id = str(uuid.uuid4())
-        summary = await asyncio.to_thread(self.store.create, scan_id, target.hostname,
-                                          request.options.model_dump(), target.lab)
+        # Reserve the slot before the first await so concurrent requests see it (admission is atomic
+        # on the event loop); release it if persistence fails.
+        self.reserved[scan_id] = target.hostname
         self.targets[scan_id] = target.hostname
+        try:
+            summary = await asyncio.to_thread(self.store.create, scan_id, target.hostname,
+                                              request.options.model_dump(), target.lab)
+        except BaseException:
+            self.reserved.pop(scan_id, None)
+            self.targets.pop(scan_id, None)
+            raise
         self.events[scan_id] = [{"type": "queued", "target": target.hostname, "t": 0}]
         self.listeners[scan_id] = []
         self.tasks[scan_id] = asyncio.create_task(self._run(scan_id, target, request))
+        self.reserved.pop(scan_id, None)
         return summary
 
     async def _publish(self, scan_id: str, event: dict[str, Any]) -> None:
