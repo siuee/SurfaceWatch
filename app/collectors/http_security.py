@@ -38,6 +38,18 @@ EQUIVALENT_NOTES = {
 }
 
 
+def read_limited(response: httpx.Response, max_bytes: int) -> bytes:
+    """Read at most ``max_bytes`` from a streamed response."""
+    chunks: list[bytes] = []
+    size = 0
+    for chunk in response.iter_bytes():
+        chunks.append(chunk)
+        size += len(chunk)
+        if size >= max_bytes:
+            break
+    return b"".join(chunks)[:max_bytes]
+
+
 class HttpSecurityCollector:
     """Analyze HTTP security-relevant response metadata."""
 
@@ -96,7 +108,7 @@ class HttpSecurityCollector:
         return self._collect_live(hostname)
 
     def _collect_live(self, hostname: str) -> list[EvidenceRecord]:
-        # Pre-flight destination validation. Incomplete vs true connection pinning.
+        # Resolve once and validate every address; the request below is pinned to it.
         try:
             endpoints = resolve_and_validate_hostname(hostname)
         except DestinationSafetyError as exc:
@@ -112,7 +124,14 @@ class HttpSecurityCollector:
                 )
             ]
 
+        # Connection pinning (issue #3): connect to the address that was just
+        # validated instead of letting the HTTP client resolve the name again.
+        # The hostname still travels in the Host header and TLS SNI, so certificate
+        # verification is performed against the real hostname.
+        pinned_ip = endpoints[0].ip_address
+        ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
         url = f"https://{hostname}/"
+        pinned_url = f"https://{ip_host}/"
         timeout = httpx.Timeout(self.settings.scan_timeout_seconds)
         limits = httpx.Limits(max_connections=1, max_keepalive_connections=0)
         client_kwargs: dict[str, Any] = {
@@ -127,12 +146,19 @@ class HttpSecurityCollector:
 
         try:
             with httpx.Client(**client_kwargs) as client:
-                response = client.get(
-                    url,
-                    headers={"User-Agent": f"SurfaceWatch/{self.settings.app_version}"},
+                request = client.build_request(
+                    "GET",
+                    pinned_url,
+                    headers={"User-Agent": f"SurfaceWatch/{self.settings.app_version}", "Host": hostname},
+                    extensions={"sni_hostname": hostname},
                 )
-                # Bound body consumption
-                body = response.content[: self.settings.max_response_bytes]
+                response = client.send(request, stream=True)
+                try:
+                    # Bound body consumption: stop reading at MAX_RESPONSE_BYTES so a
+                    # hostile target cannot make us download an unbounded body.
+                    body = read_limited(response, self.settings.max_response_bytes)
+                finally:
+                    response.close()
                 payload = {
                     "domain": hostname,
                     "url": url,
@@ -146,7 +172,8 @@ class HttpSecurityCollector:
                         {"ip": e.ip_address, "family": e.family, "risk": e.risk.value}
                         for e in endpoints
                     ],
-                    "connection_pinning": "incomplete_preflight_only",
+                    "connection_pinning": "pinned",
+                    "connected_ip": pinned_ip,
                 }
                 return self._from_response_dict(hostname, payload, source="http_live")
         except httpx.TimeoutException:

@@ -8,7 +8,8 @@ Cybersecurity concepts:
   A separate DNS lookup followed by an unpinned HTTP request is NOT sufficient.
 - Connection pinning: resolve, validate, then connect to the validated IP while
   sending the original Host header. Day 1 keeps live HTTP disabled by default
-  because full safe transport pinning is still incomplete for production use.
+  because it actively contacts targets; when enabled, every live collector pins
+  its connection (see app.core.pinning).
 """
 
 from __future__ import annotations

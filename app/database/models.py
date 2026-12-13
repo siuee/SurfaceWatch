@@ -147,3 +147,35 @@ class FindingEvidence(Base):
 
     finding: Mapped[Finding] = relationship(back_populates="evidence_links")
     evidence: Mapped[Evidence] = relationship(back_populates="finding_links")
+
+
+class ScanRun(Base):
+    """A full attack-surface scan (v2). Stores the complete, reportable result.
+
+    Evidence for the root host is also written to the Day 1 ``evidence`` table via an
+    ``Assessment`` row, and findings are synced into ``findings`` so their lifecycle
+    (open -> resolved -> reopened) is tracked across scans.
+    """
+
+    __tablename__ = "scan_runs"
+    __table_args__ = (Index("ix_scan_runs_target_started", "target", "started_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    target: Mapped[str] = mapped_column(String(253), nullable=False)
+    asset_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("assets.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    assessment_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("assessments.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    risk_score: Mapped[Optional[int]] = mapped_column(nullable=True)
+    grade: Mapped[Optional[str]] = mapped_column(String(2), nullable=True)
+    counts: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    asset_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    options: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    lab: Mapped[bool] = mapped_column(nullable=False, default=False)

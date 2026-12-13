@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from app.core.config import Settings, get_settings
-from app.schemas.assessment import HealthResponse, RootResponse
+from app.schemas.health import HealthResponse, RootResponse
 
 router = APIRouter(tags=["system"])
 
@@ -17,7 +17,7 @@ def root(settings: Settings = Depends(get_settings)) -> RootResponse:
         version=settings.app_version,
         docs="/docs",
         health="/health",
-        message="SurfaceWatch Day 1 API - authorize targets before assessment.",
+        message="SurfaceWatch API - authorize targets before assessment. Dashboard at /, docs at /docs.",
     )
 
 

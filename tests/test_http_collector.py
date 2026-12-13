@@ -76,7 +76,7 @@ def test_live_http_blocked_when_flag_false_even_if_live_true() -> None:
     assert records[0].collection_status == CollectionStatus.BLOCKED
 
 
-def test_redirect_not_followed_in_mock() -> None:
+def test_redirect_not_followed_in_mock(monkeypatch: pytest.MonkeyPatch) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(302, headers={"Location": "https://evil.com/steal"}, request=request)
 
@@ -84,20 +84,64 @@ def test_redirect_not_followed_in_mock() -> None:
     import app.collectors.http_security as http_mod
     from app.core.destination_safety import DestinationRisk, ResolvedEndpoint
 
-    http_mod.resolve_and_validate_hostname = lambda _h: [  # type: ignore[assignment]
+    # monkeypatch restores the real resolver afterwards (the previous version leaked
+    # the stub into every later test).
+    monkeypatch.setattr(http_mod, "resolve_and_validate_hostname", lambda _h: [
         ResolvedEndpoint("example.com", "93.184.216.34", "IPv4", DestinationRisk.SAFE_PUBLIC)
-    ]
-    try:
-        collector = HttpSecurityCollector(
-            settings=_settings(enable_live_http=True),
-            live=True,
-            transport=transport,
-        )
-        records = collector.collect("example.com")
-    finally:
-        # restore by reimport path — tests finish process-local; re-bind original below
-        pass
+    ])
+    collector = HttpSecurityCollector(
+        settings=_settings(enable_live_http=True),
+        live=True,
+        transport=transport,
+    )
+    records = collector.collect("example.com")
 
     overview = next(r for r in records if r.evidence_type == "http_security_overview")
     assert overview.value["status_code"] == 302
     assert overview.value["redirect_location"] == "https://evil.com/steal"
+
+
+def _stub_resolver(monkeypatch: pytest.MonkeyPatch, ip: str = "93.184.216.34") -> None:
+    import app.collectors.http_security as http_mod
+    from app.core.destination_safety import DestinationRisk, ResolvedEndpoint
+
+    monkeypatch.setattr(http_mod, "resolve_and_validate_hostname",
+                        lambda h: [ResolvedEndpoint(h, ip, "IPv4", DestinationRisk.SAFE_PUBLIC)])
+
+
+def test_live_body_read_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression for #2: never download more than MAX_RESPONSE_BYTES."""
+    _stub_resolver(monkeypatch)
+    produced = {"bytes": 0}
+
+    def endless_body():
+        for _ in range(10_000):  # would be ~10 MB if fully consumed
+            produced["bytes"] += 1024
+            yield b"A" * 1024
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=endless_body(), request=request)
+
+    collector = HttpSecurityCollector(settings=_settings(enable_live_http=True), live=True,
+                                      transport=httpx.MockTransport(handler))
+    records = collector.collect("example.com")
+    overview = next(r for r in records if r.evidence_type == "http_security_overview")
+    assert overview.collection_status == CollectionStatus.SUCCESS
+    assert produced["bytes"] <= 4096 + 1024, produced
+
+
+def test_live_request_is_pinned_to_validated_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression for #3: connect to the validated IP, keep Host header and SNI."""
+    _stub_resolver(monkeypatch, "93.184.216.34")
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["host"] = request.url.host
+        seen["header"] = request.headers["host"]
+        seen["sni"] = request.extensions.get("sni_hostname")
+        return httpx.Response(200, headers={"x-frame-options": "DENY"}, request=request)
+
+    collector = HttpSecurityCollector(settings=_settings(enable_live_http=True), live=True,
+                                      transport=httpx.MockTransport(handler))
+    collector.collect("example.com")
+    assert seen == {"host": "93.184.216.34", "header": "example.com", "sni": "example.com"}
